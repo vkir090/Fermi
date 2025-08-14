@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Brainteasers & Fermi – Quant Prep (Solo)</title>
+  <style>
+    :root{--bg:#0f1220;--panel:#151936;--accent:#7bd88f;--accent2:#8bd3ff;--text:#eef1ff;--muted:#a8b0d3;--danger:#ff6b6b;--warn:#ffd166}
+    *{box-sizing:border-box}html,body{height:100%}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--text);
+         background:radial-gradient(1000px 600px at 10% -10%, #1a1f45 0%, #0f1220 60%)}
+    header{position:sticky;top:0;z-index:5;backdrop-filter:blur(8px);background:rgb(15 18 32 / 72%);
+           border-bottom:1px solid #232955;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    header h1{margin:0;font-size:18px;letter-spacing:.3px}
+    nav{display:flex;gap:8px;flex-wrap:wrap}
+    nav button{background:var(--panel);color:var(--text);border:1px solid #232955;padding:8px 12px;border-radius:10px;cursor:pointer}
+    nav button.active{border-color:var(--accent);box-shadow:0 0 0 2px rgb(123 216 143 / .25) inset}
+    main{padding:16px;max-width:1100px;margin:0 auto}
+    .card{background:linear-gradient(180deg,#161a3a 0%,#10142c 100%);border:1px solid #232955;border-radius:14px;padding:16px;margin:10px 0;box-shadow:0 8px 24px rgb(0 0 0 / .25)}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+    .grid{display:grid;gap:12px}.grid.cols-2{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea{width:100%;background:#0c1030;color:var(--text);border:1px solid #232955;padding:10px 12px;border-radius:10px;outline:none}
+    textarea{min-height:90px;resize:vertical}
+    .btn{background:var(--accent);color:#0a1320;border:0;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+    .btn.secondary{background:var(--accent2)}.btn.ghost{background:transparent;color:var(--text);border:1px solid #2a316a}.btn.danger{background:var(--danger);color:white}
+    .muted{color:var(--muted)} .center{text-align:center}
+    .pill{padding:6px 10px;border:1px solid #2a316a;border-radius:999px;color:var(--muted)}
+    .timer{font-variant-numeric:tabular-nums}
+    .question{font-size:22px;margin:8px 0 12px;line-height:1.35}
+    table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+    th,td{padding:8px 10px;border-bottom:1px solid #232955}
+    tr:hover td{background:#101536}
+    .ok{color:var(--accent)}.bad{color:var(--danger)}.warn{color:var(--warn)}
+    .linklike{color:var(--accent2);cursor:pointer;text-decoration:underline}
+    .kbd{background:#0c1030;border:1px solid #232955;border-radius:6px;padding:2px 6px;font-size:12px}
+  </style>
+</head>
+<body>
+<header>
+  <h1>🧠 Brainteasers & Fermi – Solo</h1>
+  <nav id="tabs"></nav>
+  <div style="margin-left:auto"></div>
+  <button class="btn ghost" id="exportJson">Export JSON</button>
+  <button class="btn ghost" id="exportCsv">Export CSV</button>
+  <button class="btn ghost" id="resetAll">Reset</button>
+</header>
+<main id="app"></main>
+
+<script>
+/************* Utils *************/
+const $=(s,e=document)=>e.querySelector(s);
+const $$=(s,e=document)=>[...e.querySelectorAll(s)];
+const now=()=>performance.now();
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const fmtMs=ms=>(ms/1000).toFixed(2)+"s";
+function dl(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href);}
+const num=(v)=>Number(String(v).replace(",", "."));
+
+/************* Storage (scoped) *************/
+const DBKEY='brain_db_v1', DEDUPKEY='brain_dedup_v1';
+function load(key,def){try{return JSON.parse(localStorage.getItem(key))||structuredClone(def);}catch{ return structuredClone(def);}}
+function save(key,val){localStorage.setItem(key,JSON.stringify(val));}
+let DB=load(DBKEY,{sessions:[],highscores:{bt:null,fermi:null}});
+let DEDUP=load(DEDUPKEY,{});
+function pushSession(entry){
+  DB.sessions.push({...entry, date:new Date().toISOString()});
+  const sc=entry.stats?.score ?? entry.stats?.correct ?? 0;
+  const key = entry.mode==='bt'?'bt':'fermi';
+  if(!DB.highscores[key] || sc>DB.highscores[key].score){
+    DB.highscores[key] = {score:sc, when:new Date().toISOString(), detail:entry.stats};
+  }
+  save(DBKEY,DB);
+}
+function dedupInit(mod){ if(!DEDUP[mod]) DEDUP[mod]={list:[],set:{}}; }
+function dedupHas(mod,s){ dedupInit(mod); return !!DEDUP[mod].set[s]; }
+function dedupAdd(mod,s,cap=50000){ dedupInit(mod); if(!DEDUP[mod].set[s]){ DEDUP[mod].set[s]=1; DEDUP[mod].list.push(s); if(DEDUP[mod].list.length>cap){const old=DEDUP[mod].list.shift(); delete DEDUP[mod].set[old];} save(DEDUPKEY,DEDUP);} }
+function dedupFindNew(mod,gen,sig,max=200){ for(let t=0;t<max;t++){ const it=gen(); const k=sig(it); if(!dedupHas(mod,k)){ dedupAdd(mod,k); return it; } } return gen(); }
+
+/************* Targets *************/
+const TARGETS = {
+  bt: {acc:80, medSec:120},
+  fermi: {within:10, rate:80}
+};
+
+/************* UI helpers *************/
+function card(html=''){ const d=document.createElement('div'); d.className='card'; d.innerHTML=html; return d; }
+function formRow(items){ const r=document.createElement('div'); r.className='row grid cols-2'; items.forEach(x=>r.appendChild(x)); return r; }
+function btn(label,fn,cls='btn'){ const b=document.createElement('button'); b.className=cls; b.textContent=label; b.onmousedown=(e)=>e.preventDefault(); b.onclick=fn; return b; }
+function numberField(label,min,max,step,val,onInput,allowFloat=false){
+  const w=document.createElement('div'); const id='n'+Math.random().toString(36).slice(2);
+  w.innerHTML=`<label for="${id}">${label}</label><input id="${id}" ${allowFloat?'':'inputmode="decimal"'} type="number" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  const el=$('input',w); el.addEventListener('input', e=>onInput(allowFloat?parseFloat(e.target.value):parseInt(e.target.value))); return w;
+}
+function selectField(label,opts,onCh,val){
+  const w=document.createElement('div'); const id='s'+Math.random().toString(36).slice(2);
+  w.innerHTML=`<label for="${id}">${label}</label><select id="${id}">${opts.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select>`;
+  const el=$('select',w); el.value=val; el.addEventListener('change',e=>onCh(e.target.value)); return w;
+}
+function checkboxField(label,checked,onCh){ const w=document.createElement('div'); const id='c'+Math.random().toString(36).slice(2);
+  w.innerHTML=`<label><input id="${id}" type="checkbox" ${checked?'checked':''}> ${label}</label>`;
+  $('#'+id,w).addEventListener('change',e=>onCh(e.target.checked)); return w;
+}
+function table(rows, headers, rawCols = []) {
+  const esc = s => (s ?? '').toString().replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+  const thead = `<thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>`;
+  const tbody = `<tbody>${
+    rows.map(r => `<tr>${
+      r.map((c, idx) => `<td>${rawCols.includes(idx) ? (c ?? '') : esc(c)}</td>`).join('')
+    }</tr>`).join('')
+  }</tbody>`;
+  return `<table>${thead}${tbody}</table>`;
+}
+
+/************* App-Shell *************/
+const tabs=[
+  {id:'brain', label:'Brainteasers & Fermi', view:viewBrain},
+  {id:'stats', label:'Statistik', view:viewStats},
+  {id:'settings', label:'Einstellungen', view:viewSettings},
+];
+let currentTab=localStorage.getItem('brain_tab')||'brain';
+function renderTabs(){ const nav=$('#tabs'); nav.innerHTML=''; tabs.forEach(t=>{ const b=document.createElement('button'); b.textContent=t.label; b.className=currentTab===t.id?'active':''; b.onclick=()=>{currentTab=t.id; localStorage.setItem('brain_tab',currentTab); render();}; nav.appendChild(b);});}
+function render(){ renderTabs(); const root=$('#app'); root.innerHTML=''; (tabs.find(t=>t.id===currentTab)||tabs[0]).view(root); }
+
+/************* Export / Reset *************/
+$('#exportJson').onclick=()=>dl('brain_stats_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(DB,null,2),'application/json');
+$('#exportCsv').onclick=()=>{
+  const rows=[["module","date","mode","score","correct","total","avgMs","target_json","detail_json","settings_json"]];
+  for(const s of DB.sessions.filter(s=>s.module==='brain')){
+    rows.push(['brain',s.date,s.mode,s.stats?.score??'',s.stats?.correct??'',s.stats?.total??'',s.stats?.avgMs??'',
+               JSON.stringify(TARGETS), JSON.stringify(s.perQuestion||[]), JSON.stringify(s.settings||{})]);
+  }
+  dl('brain_stats_'+new Date().toISOString().slice(0,10)+'.csv',
+     rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),
+     'text/csv');
+};
+$('#resetAll').onclick=()=>{ if(confirm('Alle lokalen Daten (Sessions/Highscores/Dedup) löschen?')){ localStorage.removeItem(DBKEY); localStorage.removeItem(DEDUPKEY); DB=load(DBKEY,{sessions:[],highscores:{bt:null,fermi:null}}); DEDUP={}; render(); } };
+
+/************* Question Banks *************/
+const BT_BANK = [
+  {id:"bt1", q:"Du hast zwei Seile, jedes brennt (ungleichmäßig) genau 60 Minuten. Miss 45 Minuten.", a:"Seil A an beiden Enden + Seil B an einem Ende. Wenn A aus (30 min): anderes Ende von B anzünden → restliche 15 min."},
+  {id:"bt2", q:"Drei Schalter draußen, eine Lampe im Raum (nur einmal betreten). Wie ordnen?", a:"Schalter 1 an, warten, aus. Schalter 2 an. Rein: an=2, aus+warm=1, aus+kalt=3."},
+  {id:"bt3", q:"Wie viele 3-stellige Zahlen haben streng steigende Ziffern?", a:"Ziffern 1–9, wähle 3: C(9,3)=84."},
+  {id:"bt4", q:"12 Kugeln, eine hat anderes Gewicht (unbekannt ob schwer/leicht). 3 Wägungen – möglich?", a:"Ja, klassischer 12-Kugel-Plan (3-3-3-3 Aufteilungen)."},
+  {id:"bt5", q:"Hinweg Ø 60 km/h, 1 Stunde gefahren. Durchschnitt Hin+Zurück 120 km/h möglich?", a:"Nein – Gesamtzeit bereits > 2h, unmöglich."},
+  {id:"bt6", q:"Du wirfst 2 Würfel. Wie viele Summen sind möglich und mit welcher Häufigkeit ist 7?", a:"Summen 2–12. 7 am häufigsten (6/36)."},
+  {id:"bt7", q:"Warum klappt ein 3x3-Magisches Quadrat mit Summe 15?", a:"Klassische Lo Shu; Mitte 5, Paare ergeben 10."},
+  {id:"bt8", q:"Du hast 8 Münzen, eine ist schwerer. Finde sie in 2 Wägungen.", a:"3-3 vergleichen; Reststrategien je nach Ergebnis (2 Wägungen möglich)."},
+  {id:"bt9", q:"Wie viele Handschläge in einer Gruppe N, wenn jeder jeden grüßt?", a:"N(N-1)/2."},
+  {id:"bt10",q:"Zug A und B fahren aufeinander zu, Abstand 100 km, Geschw. 60/40 km/h. Fliege mit 100 km/h hin und her bis Crash. Strecke?", a:"Gesamtzeit 1 h → 100 km."},
+  {id:"bt11",q:"Erwartungswert fairer Würfelwurf?", a:"(1+2+3+4+5+6)/6 = 3.5"},
+  {id:"bt12",q:"Wie viele Binärstrings der Länge n ohne aufeinanderfolgende 1en?", a:"Fibonacci(n+2)."},
+  {id:"bt13",q:"Warum ist ln(ab)=ln a + ln b nützlich im Trading?", a:"Additivität von Log-Returns."},
+  {id:"bt14",q:"Wie viele Wege in Gitter von (0,0) nach (m,n) nur rechts/oben?", a:"C(m+n, m)."},
+  {id:"bt15",q:"Reservoir-Probleme: Warum ist Median robuster als Mittelwert?", a:"Unempfindlich gegen Ausreißer (breakdown 50%)."},
+  {id:"bt16",q:"Wie erkennst du Bias/Varianz-Tradeoff?", a:"Training vs Test-Error; U-förmige Kurve."},
+  {id:"bt17",q:"Wie viele Chords zwischen 8 Punkte auf Kreis (keine 3 kollinear)?", a:"C(8,2)=28."},
+  {id:"bt18",q:"Beweise, dass Summe erster n ungerader Zahlen n² ist.", a:"Induktion oder Quadratgitter-Argument."},
+  {id:"bt19",q:"Warum Central Limit Theorem wichtig?", a:"Mittelwerte ~ normal → Konfidenzen/Fehlerabschätzung."},
+  {id:"bt20",q:"Was ist Inversionsprinzip bei Permutationen?", a:"#Paare (i<j, a_i > a_j)."},
+  {id:"bt21",q:"Wie viele Terme hat (a+b)^n nach Binomialsatz?", a:"n+1."},
+  {id:"bt22",q:"Brot schneiden: Wie viele Stücke max mit n Schnitten?", a:"(n^3+5n+6)/6."},
+  {id:"bt23",q:"Wie viele Pfade von Ecke zu Ecke auf 3x3x3-Gitter?", a:"C(6,2)C(4,2)C(2,2)=90."},
+  {id:"bt24",q:"Wie schwer ist eine Tür, wenn F=20N am Griff (0.8m) Drehmoment 12Nm?", a:"T=F*r=16Nm ≈ nicht konsistent; korrigiere Daten."},
+  {id:"bt25",q:"Warum Median absolute deviation (MAD) nützlich?", a:"Robuster Streuungsmaßstab."}
+];
+
+function genFermiQ(){
+  const topics=[
+    {id:"cars_city", text:"Autos in einer mittelgroßen Stadt", base:2e5, spread:4},
+    {id:"sand_hand", text:"Sandkörner in einer Handvoll", base:5e4, spread:10},
+    {id:"cells_body", text:"Zellen im menschlichen Körper (~3.7e13)", base:3.7e13, spread:3},
+    {id:"steps_year", text:"Schritte pro Jahr einer Person", base:2e6, spread:5},
+    {id:"coffee_day", text:"Kaffeetassen weltweit pro Tag", base:2e9, spread:5},
+    {id:"emails_day", text:"E-Mails weltweit pro Tag", base:3e11, spread:4},
+    {id:"bees_world", text:"Anzahl Honigbienen weltweit", base:3e11, spread:6}
+  ];
+  const t=topics[Math.floor(Math.random()*topics.length)];
+  const trueVal = t.base * Math.pow(2,(Math.random()-0.5)*t.spread);
+  return {id:t.id, q:`Schätze: ${t.text}`, trueVal: Math.round(trueVal)};
+}
+
+/************* View: Brain *************/
+function viewBrain(root){
+  root.appendChild(card(`<h2>🧩 Brainteasers & Fermi</h2>
+    <div class="muted">Pro Frage eigener Countdown. <b>Pause</b> stoppt Uhr. <b>Skip</b> verschiebt an das Ende (kein Malus). <b>Abbrechen</b> speichert nicht. Ready%: BT (≥${TARGETS.bt.acc}% u. Median ≤ ${TARGETS.bt.medSec}s), Fermi (≥${TARGETS.fermi.rate}% innerhalb ×${TARGETS.fermi.within}).</div>`));
+
+  const cfg={mode:'bt', n:6, secondsPer:120, targetAcc:TARGETS.bt.acc, targetMed:TARGETS.bt.medSec, fermiWithin:TARGETS.fermi.within, fermiTargetRate:TARGETS.fermi.rate};
+  const panel=card(); panel.appendChild(formRow([
+    selectField('Modus', [['bt','Brainteasers'],['fermi','Fermi']], v=>cfg.mode=v, cfg.mode),
+    numberField('Anzahl',1,40,1,cfg.n,v=>cfg.n=v),
+    numberField('Zeit/Frage (s)',30,600,5,cfg.secondsPer,v=>cfg.secondsPer=v),
+    numberField('BT Ziel-Accuracy (%)',50,100,1,cfg.targetAcc,v=>cfg.targetAcc=v),
+    numberField('BT Ziel-Median (s)',30,300,5,cfg.targetMed,v=>cfg.targetMed=v),
+    numberField('Fermi Within ×',2,50,1,cfg.fermiWithin,v=>cfg.fermiWithin=v),
+    numberField('Fermi Ziel-Rate (%)',20,100,1,cfg.fermiTargetRate,v=>cfg.fermiTargetRate=v),
+    btn('Start',()=>run())
+  ]));
+  root.appendChild(panel);
+
+  // Highscores (pro Modus)
+  const hi=card('<h3>🏆 Highscores</h3>');
+  hi.insertAdjacentHTML('beforeend', `
+    <div class="row">
+      <span class="pill">BT: <b>${DB.highscores.bt?.score ?? '—'}</b> (${DB.highscores.bt? new Date(DB.highscores.bt.when).toLocaleString():'—'})</span>
+      <span class="pill">Fermi: <b>${DB.highscores.fermi?.score ?? '—'}</b> (${DB.highscores.fermi? new Date(DB.highscores.fermi.when).toLocaleString():'—'})</span>
+    </div>`);
+  root.appendChild(hi);
+
+  function run(){ return (cfg.mode==='bt')? runBT() : runFermi(); }
+
+  /************* Brainteasers *************/
+  function runBT(){
+    const ui=card(); root.appendChild(ui);
+    ui.innerHTML=`
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="pill">Frage: <b id="qc">1</b> / ${cfg.n}</span>
+        <span class="pill">Zeit: <span id="t" class="timer">—</span></span>
+      </div>
+      <div class="question" id="q"></div>
+      <div class="row">
+        <div style="flex:1">
+          <label>Deine Antwort (Stichpunkte OK)</label>
+          <textarea id="a" placeholder="kurz notieren & Enter/OK"></textarea>
+        </div>
+        <button class="btn" id="ok">OK</button>
+        <button class="btn ghost" id="skip">Skip</button>
+        <button class="btn ghost" id="pause">Pause</button>
+        <button class="btn danger" id="abort">Abbrechen</button>
+      </div>
+      <div class="muted" id="sol"></div>`;
+
+    const el={qc:$('#qc',ui),t:$('#t',ui),q:$('#q',ui),a:$('#a',ui),ok:$('#ok',ui),skip:$('#skip',ui),pause:$('#pause',ui),abort:$('#abort',ui),sol:$('#sol',ui)};
+    let i=0, per=[], cur=null, queue=[];
+    let qStartP=0, paused=false, qPauseAcc=0, tPause=0;
+
+    function pickQ(){
+      const pool = BT_BANK.filter(x=>!dedupHas('bt', x.id));
+      const item = (pool.length>0)? pool[Math.floor(Math.random()*pool.length)] : BT_BANK[Math.floor(Math.random()*BT_BANK.length)];
+      dedupAdd('bt', item.id); return item;
+    }
+    function next(){
+      if(i>=cfg.n){ return finish(); }
+      cur = queue.length? queue.shift() : pickQ();
+      el.q.textContent = cur.q; el.a.value=''; el.sol.textContent='';
+      el.qc.textContent = String(i+1);
+      qStartP = performance.now(); qPauseAcc=0; paused=false; el.pause.textContent='Pause';
+      requestAnimationFrame(tick);
+      el.a.focus();
+    }
+    function tick(){
+      if(paused){ el.t.textContent = (Math.max(0, cfg.secondsPer*1000 - (tPause - qStartP - qPauseAcc))/1000).toFixed(1)+'s'; requestAnimationFrame(tick); return; }
+      const elapsed = performance.now() - qStartP - qPauseAcc;
+      const left = Math.max(0, cfg.secondsPer*1000 - elapsed);
+      el.t.textContent = (left/1000).toFixed(1)+'s';
+      if(left<=0){ per.push({q:cur.q, your:'', sol:cur.a, ok:null, ms:''}); i++; next(); return; }
+      requestAnimationFrame(tick);
+    }
+    function submit(kind){
+      if(kind==='skip'){ per.push({q:cur.q, your:'', sol:cur.a, ok:null, ms:''}); queue.push(cur); i++; next(); return; }
+      const your = el.a.value.trim();
+      const ms = Math.round(performance.now()-qStartP - qPauseAcc);
+      const ok = your.length>0; // gewertet als beantwortet
+      per.push({q:cur.q, your, sol:cur.a, ok, ms});
+      i++; next();
+    }
+    function pause(){ if(!paused){ paused=true; tPause=performance.now(); el.pause.textContent='Resume'; } else { paused=false; qPauseAcc += performance.now()-tPause; el.pause.textContent='Pause'; } }
+    function abort(){ if(confirm('Ohne Speichern beenden?')){ ui.innerHTML='<div class="card">Abgebrochen – nicht gespeichert.</div>'; } }
+
+    function finish(){
+      const correct = per.filter(x=>x.ok===true).length;
+      const times = per.filter(x=>Number.isFinite(x.ms)).map(x=>x.ms).sort((a,b)=>a-b);
+      const med = times.length? times[Math.floor(times.length/2)] : 0;
+      const avg = times.length? Math.round(times.reduce((a,x)=>a+x,0)/times.length) : 0;
+      const r1 = (correct/Math.max(1,cfg.n)) / (cfg.targetAcc/100);
+      const r2 = (cfg.targetMed>0 && med>0)? (cfg.targetMed*1000)/med : 0;
+      const readiness = clamp(Math.round(Math.min(r1,r2)*100),0,200);
+
+      pushSession({module:'brain', mode:'bt', stats:{correct,total:cfg.n,avgMs:avg,score:correct}, settings:{...cfg}, perQuestion:per});
+
+      const rows=[["#","question","your","solution","ok","ms"]];
+      per.forEach((x,j)=>rows.push([j+1,x.q,x.your, x.sol, x.ok===true?1:(x.ok===false?0:''), x.ms]));
+      const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const txt=per.map((x,j)=>`${j+1}. ${x.q} | your=${x.your||'SKIP'} | sol=${x.sol} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`).join('\n');
+
+      ui.innerHTML = `<h3>Ergebnis (Brainteasers)</h3>
+        <div class="row">
+          <span class="pill">Korrekt: <b class="ok">${correct}</b> / ${cfg.n}</span>
+          <span class="pill">Median: <b>${fmtMs(med)}</b></span>
+          <span class="pill">Ø Zeit: <b>${fmtMs(avg)}</b></span>
+          <span class="pill">Ready: <b>${readiness}%</b></span>
+        </div>
+        <div class="row"><button class="btn" id="dlCsv">Download CSV</button><button class="btn ghost" id="dlTxt">Download TXT</button></div>
+        ${table(per.map((x,idx)=>[idx+1,x.q,x.your||'—',x.sol,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')],['#','Frage','Deine','Lösung','Zeit','OK'])}`;
+      $('#dlCsv',ui).onclick=()=>dl('bt_'+new Date().toISOString().replace(/[:.]/g,'-')+'.csv',csv,'text/csv');
+      $('#dlTxt',ui).onclick=()=>dl('bt_'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt',txt,'text/plain');
+      render();
+    }
+
+    el.ok.onclick=()=>submit('ok');
+    el.skip.onclick=()=>submit('skip');
+    el.pause.onclick=pause;
+    el.abort.onclick=abort;
+    el.a.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); submit('ok'); }});
+    next();
+  }
+
+  /************* Fermi *************/
+  function viewMinusButton(inputEl){
+    const b=document.createElement('button'); b.className='btn ghost'; b.textContent='-'; b.title='Minus'; 
+    b.onmousedown=(e)=>e.preventDefault(); b.onclick=()=>{ if(!inputEl.value.startsWith('-')) inputEl.value='-'+inputEl.value; inputEl.focus(); const p=inputEl.value.length; inputEl.setSelectionRange(p,p); };
+    return b;
+  }
+  function runFermi(){
+    const ui=card(); root.appendChild(ui);
+    ui.innerHTML=`
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="pill">Frage: <b id="qc">1</b> / ${cfg.n}</span>
+        <span class="pill">Zeit: <span id="t" class="timer">—</span></span>
+        <span class="pill">Within: ×${cfg.fermiWithin}</span>
+      </div>
+      <div class="question" id="q"></div>
+      <div class="row">
+        <div style="flex:1">
+          <label>Schätzung (Zahl)</label>
+          <div class="row" style="gap:6px">
+            <input id="a" inputmode="decimal" placeholder="Zahl" style="flex:1">
+          </div>
+        </div>
+        <button class="btn" id="ok">OK</button>
+        <button class="btn ghost" id="skip">Skip</button>
+        <button class="btn ghost" id="pause">Pause</button>
+        <button class="btn danger" id="abort">Abbrechen</button>
+      </div>`;
+
+    const el={qc:$('#qc',ui),t:$('#t',ui),q:$('#q',ui),a:$('#a',ui),ok:$('#ok',ui),skip:$('#skip',ui),pause:$('#pause',ui),abort:$('#abort',ui)};
+    // Minus-Button rechts vom Input
+    const minusBtn=viewMinusButton(el.a); el.a.parentElement.appendChild(minusBtn);
+
+    let i=0, per=[], cur=null, queue=[];
+    let qStartP=0, paused=false, qPauseAcc=0, tPause=0;
+
+    function sigOf(x){ return `fermi|${x.id}`; }
+    function next(){
+      if(i>=cfg.n){ return finish(); }
+      cur = queue.length? queue.shift() : dedupFindNew('fermi', genFermiQ, sigOf);
+      el.q.textContent = cur.q; el.a.value='';
+      el.qc.textContent = String(i+1);
+      qStartP = performance.now(); qPauseAcc=0; paused=false; el.pause.textContent='Pause';
+      requestAnimationFrame(tick);
+      el.a.focus();
+    }
+    function tick(){
+      if(paused){ el.t.textContent = (Math.max(0, cfg.secondsPer*1000 - (tPause - qStartP - qPauseAcc))/1000).toFixed(1)+'s'; requestAnimationFrame(tick); return; }
+      const elapsed = performance.now() - qStartP - qPauseAcc;
+      const left = Math.max(0, cfg.secondsPer*1000 - elapsed);
+      el.t.textContent = (left/1000).toFixed(1)+'s';
+      if(left<=0){ per.push({q:cur.q, true:cur.trueVal, your:'', ok:null, factor:'', ms:''}); i++; next(); return; }
+      requestAnimationFrame(tick);
+    }
+    function submit(kind){
+      if(kind==='skip'){ per.push({q:cur.q, true:cur.trueVal, your:'', ok:null, factor:'', ms:''}); queue.push(cur); i++; next(); return; }
+      const yourRaw = el.a.value.trim(); if(!yourRaw){ el.a.focus(); return; }
+      const your = num(yourRaw);
+      const ms = Math.round(performance.now()-qStartP - qPauseAcc);
+      const ratio = (your>0 && cur.trueVal>0)? (Math.max(your,cur.trueVal)/Math.min(your,cur.trueVal)) : Infinity;
+      const ok = ratio <= cfg.fermiWithin;
+      per.push({q:cur.q, true:cur.trueVal, your, ok, factor: isFinite(ratio)? ratio.toFixed(2) : '∞', ms});
+      i++; next();
+    }
+    function pause(){ if(!paused){ paused=true; tPause=performance.now(); el.pause.textContent='Resume'; } else { paused=false; qPauseAcc += performance.now()-tPause; el.pause.textContent='Pause'; } }
+    function abort(){ if(confirm('Ohne Speichern beenden?')){ ui.innerHTML='<div class="card">Abgebrochen – nicht gespeichert.</div>'; } }
+
+    function finish(){
+      const correct = per.filter(x=>x.ok===true).length;
+      const avg = per.filter(x=>Number.isFinite(x.ms)).reduce((a,x)=>a+x.ms,0)/Math.max(1,per.filter(x=>Number.isFinite(x.ms)).length);
+      const rate = per.length? correct/per.length*100 : 0;
+      const readiness = clamp(Math.round((rate/(cfg.fermiTargetRate))*100),0,200);
+
+      pushSession({module:'brain', mode:'fermi', stats:{correct,total:cfg.n,avgMs:Math.round(avg)||0,score:correct}, settings:{...cfg}, perQuestion:per});
+
+      const rows=[["#","question","true","your","ok","factor","ms"]];
+      per.forEach((x,j)=>rows.push([j+1,x.q,x.true,x.your, x.ok===true?1:(x.ok===false?0:''), x.factor, x.ms]));
+      const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const txt=per.map((x,j)=>`${j+1}. ${x.q} | true=${x.true} | your=${x.your||'SKIP'} | factor=${x.factor||''} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`).join('\n');
+
+      ui.innerHTML = `<h3>Ergebnis (Fermi)</h3>
+        <div class="row">
+          <span class="pill">Korrekt: <b class="ok">${correct}</b> / ${cfg.n}</span>
+          <span class="pill">Rate: <b>${rate.toFixed(1)}%</b></span>
+          <span class="pill">Ready: <b>${readiness}%</b></span>
+        </div>
+        <div class="row"><button class="btn" id="dlCsv">Download CSV</button><button class="btn ghost" id="dlTxt">Download TXT</button></div>
+        ${table(per.map((x,idx)=>[idx+1,x.q,x.true,x.your||'—',x.factor,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')],['#','Frage','True','Deine','Faktor','Zeit','OK'])}`;
+      $('#dlCsv',ui).onclick=()=>dl('fermi_'+new Date().toISOString().replace(/[:.]/g,'-')+'.csv',csv,'text/csv');
+      $('#dlTxt',ui).onclick=()=>dl('fermi_'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt',txt,'text/plain');
+      render();
+    }
+
+    el.ok.onclick=()=>submit('ok');
+    el.skip.onclick=()=>submit('skip');
+    el.pause.onclick=pause;
+    el.abort.onclick=abort;
+    el.a.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); submit('ok'); }});
+    next();
+  }
+}
+
+/************* Statistik *************/
+function viewStats(root){
+  root.appendChild(card(`<h2>📊 Statistik</h2><div class="muted">Brainteasers: Ziel ${TARGETS.bt.acc}% & Median ≤ ${TARGETS.bt.medSec}s. Fermi: ≥ ${TARGETS.fermi.rate}% innerhalb ×${TARGETS.fermi.within}.</div>`));
+  const arr=DB.sessions.filter(s=>s.module==='brain');
+  const rows=arr.slice(-50).map((s,i)=>[
+    i+1, new Date(s.date).toLocaleString(), s.mode?.toUpperCase?.(),
+    `${s.stats?.correct}/${s.stats?.total}`, (s.stats?.avgMs? (s.stats.avgMs/1000).toFixed(2)+'s':'—'),
+    s.stats?.score ?? '—',
+    `<span class="linklike" data-idx="${DB.sessions.indexOf(s)}">Details</span>`
+  ]);
+  const el=card(`<div class="row">
+      <span class="pill">Sessions: <b>${arr.length}</b></span>
+      <span class="pill">BT-Highscore: <b>${DB.highscores.bt?.score ?? '—'}</b></span>
+      <span class="pill">Fermi-Highscore: <b>${DB.highscores.fermi?.score ?? '—'}</b></span>
+    </div>`);
+  el.insertAdjacentHTML('beforeend', table(rows,['#','Datum','Modus','Score','Ø Zeit','Score (dup)','Session'], [6]));
+  root.appendChild(el);
+  el.addEventListener('click',ev=>{
+    const t=ev.target.closest('.linklike'); if(!t) return;
+    const idx=+t.dataset.idx; const s=DB.sessions[idx];
+    const txt=(s?.perQuestion||[]).map((x,j)=>{
+      if(s.mode==='bt') return `${j+1}. ${x.q} | your=${x.your||'SKIP'} | sol=${x.sol} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`;
+      else return `${j+1}. ${x.q} | true=${x.true} | your=${x.your||'SKIP'} | factor=${x.factor||''} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`;
+    }).join('\n');
+    const url=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));
+    const a=document.createElement('a'); a.href=url; a.download='session_'+new Date(s.date).toISOString().replace(/[:.]/g,'-')+'.txt'; a.click(); URL.revokeObjectURL(url);
+  });
+}
+
+/************* Einstellungen *************/
+function viewSettings(root){
+  root.appendChild(card(`<h2>⚙️ Einstellungen</h2><div class="muted">Dedup & Datenpflege.</div>`));
+  const box=card(); box.appendChild(formRow([
+    btn("Dedup BT leeren",()=>{ delete DEDUP['bt']; save(DEDUPKEY,DEDUP); alert("BT-Dedup geleert."); }),
+    btn("Dedup Fermi leeren",()=>{ delete DEDUP['fermi']; save(DEDUPKEY,DEDUP); alert("Fermi-Dedup geleert."); }),
+    btn("BT-Highscore löschen",()=>{ DB.highscores.bt=null; save(DBKEY,DB); alert("BT-Highscore gelöscht."); },'btn ghost'),
+    btn("Fermi-Highscore löschen",()=>{ DB.highscores.fermi=null; save(DBKEY,DB); alert("Fermi-Highscore gelöscht."); },'btn ghost'),
+    btn("Alle Brain-Sessions löschen",()=>{ DB.sessions=DB.sessions.filter(s=>s.module!=='brain'); save(DBKEY,DB); alert("Sessions gelöscht."); render(); },'btn danger')
+  ]));
+  root.appendChild(box);
+}
+
+/* Start */
+render();
+</script>
+</main>
+</body>
+</html>
