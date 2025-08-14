@@ -61,7 +61,7 @@ const num=(v)=>Number(String(v).replace(",", "."));
 
 /************* Storage (scoped) *************/
 const DBKEY='brain_db_v1', DEDUPKEY='brain_dedup_v1';
-function load(key,def){try{return JSON.parse(localStorage.getItem(key))||structuredClone(def);}catch{ return structuredClone(def);}}
+function load(key,def){try{return JSON.parse(localStorage.getItem(key))||structuredClone(def); }catch{ return structuredClone(def);}}
 function save(key,val){localStorage.setItem(key,JSON.stringify(val));}
 let DB=load(DBKEY,{sessions:[],highscores:{bt:null,fermi:null}});
 let DEDUP=load(DEDUPKEY,{});
@@ -200,7 +200,7 @@ function viewBrain(root){
   ]));
   root.appendChild(panel);
 
-  // Highscores (pro Modus)
+  // Highscores
   const hi=card('<h3>🏆 Highscores</h3>');
   hi.insertAdjacentHTML('beforeend', `
     <div class="row">
@@ -262,7 +262,7 @@ function viewBrain(root){
       if(kind==='skip'){ per.push({q:cur.q, your:'', sol:cur.a, ok:null, ms:''}); queue.push(cur); i++; next(); return; }
       const your = el.a.value.trim();
       const ms = Math.round(performance.now()-qStartP - qPauseAcc);
-      const ok = your.length>0; // gewertet als beantwortet
+      const ok = your.length>0;
       per.push({q:cur.q, your, sol:cur.a, ok, ms});
       i++; next();
     }
@@ -293,7 +293,10 @@ function viewBrain(root){
           <span class="pill">Ready: <b>${readiness}%</b></span>
         </div>
         <div class="row"><button class="btn" id="dlCsv">Download CSV</button><button class="btn ghost" id="dlTxt">Download TXT</button></div>
-        ${table(per.map((x,idx)=>[idx+1,x.q,x.your||'—',x.sol,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')],['#','Frage','Deine','Lösung','Zeit','OK'])}`;
+        ${table(
+          per.map((x,idx)=>[idx+1,x.q,x.your||'—',x.sol,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')]),
+          ['#','Frage','Deine','Lösung','Zeit','OK']
+        )}`;
       $('#dlCsv',ui).onclick=()=>dl('bt_'+new Date().toISOString().replace(/[:.]/g,'-')+'.csv',csv,'text/csv');
       $('#dlTxt',ui).onclick=()=>dl('bt_'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt',txt,'text/plain');
       render();
@@ -309,8 +312,9 @@ function viewBrain(root){
 
   /************* Fermi *************/
   function viewMinusButton(inputEl){
-    const b=document.createElement('button'); b.className='btn ghost'; b.textContent='-'; b.title='Minus'; 
-    b.onmousedown=(e)=>e.preventDefault(); b.onclick=()=>{ if(!inputEl.value.startsWith('-')) inputEl.value='-'+inputEl.value; inputEl.focus(); const p=inputEl.value.length; inputEl.setSelectionRange(p,p); };
+    const b=document.createElement('button'); b.className='btn ghost'; b.textContent='-'; b.title='Minus';
+    b.onmousedown=(e)=>e.preventDefault();
+    b.onclick=()=>{ if(!inputEl.value.startsWith('-')) inputEl.value='-'+inputEl.value; inputEl.focus(); const p=inputEl.value.length; inputEl.setSelectionRange(p,p); };
     return b;
   }
   function runFermi(){
@@ -381,11 +385,6 @@ function viewBrain(root){
 
       pushSession({module:'brain', mode:'fermi', stats:{correct,total:cfg.n,avgMs:Math.round(avg)||0,score:correct}, settings:{...cfg}, perQuestion:per});
 
-      const rows=[["#","question","true","your","ok","factor","ms"]];
-      per.forEach((x,j)=>rows.push([j+1,x.q,x.true,x.your, x.ok===true?1:(x.ok===false?0:''), x.factor, x.ms]));
-      const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-      const txt=per.map((x,j)=>`${j+1}. ${x.q} | true=${x.true} | your=${x.your||'SKIP'} | factor=${x.factor||''} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`).join('\n');
-
       ui.innerHTML = `<h3>Ergebnis (Fermi)</h3>
         <div class="row">
           <span class="pill">Korrekt: <b class="ok">${correct}</b> / ${cfg.n}</span>
@@ -393,7 +392,14 @@ function viewBrain(root){
           <span class="pill">Ready: <b>${readiness}%</b></span>
         </div>
         <div class="row"><button class="btn" id="dlCsv">Download CSV</button><button class="btn ghost" id="dlTxt">Download TXT</button></div>
-        ${table(per.map((x,idx)=>[idx+1,x.q,x.true,x.your||'—',x.factor,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')],['#','Frage','True','Deine','Faktor','Zeit','OK'])}`;
+        ${table(
+          per.map((x,idx)=>[idx+1,x.q,x.true,x.your||'—',x.factor,(x.ms? (x.ms/1000).toFixed(2)+'s':''), x.ok===true?'✅':(x.ok===false?'❌':'⏭')]),
+          ['#','Frage','True','Deine','Faktor','Zeit','OK']
+        )}`;
+      const rows=[["#","question","true","your","ok","factor","ms"]];
+      per.forEach((x,j)=>rows.push([j+1,x.q,x.true,x.your, x.ok===true?1:(x.ok===false?0:''), x.factor, x.ms]));
+      const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const txt=per.map((x,j)=>`${j+1}. ${x.q} | true=${x.true} | your=${x.your||'SKIP'} | factor=${x.factor||''} | ${(x.ok===true?'OK':(x.ok===false?'X':'SKIP'))} | ${x.ms||''}ms`).join('\n');
       $('#dlCsv',ui).onclick=()=>dl('fermi_'+new Date().toISOString().replace(/[:.]/g,'-')+'.csv',csv,'text/csv');
       $('#dlTxt',ui).onclick=()=>dl('fermi_'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt',txt,'text/plain');
       render();
